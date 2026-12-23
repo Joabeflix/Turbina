@@ -1,0 +1,60 @@
+name: Compilar e publicar
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Conferir a versão da tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python -c "import os, turbina; assert os.environ['GITHUB_REF_NAME'] == 'v' + turbina.VERSION, 'A tag não bate com turbina.VERSION'"
+      - name: Testes
+        run: python -m unittest discover -s tests -t . -v
+      - name: Compilar
+        run: python build.py
+      - name: Testar o executável
+        run: |
+          $processo = Start-Process dist\Turbina.exe -ArgumentList "--selftest" -PassThru -Wait
+          if ($processo.ExitCode -ne 0) { throw "Autoteste falhou: $($processo.ExitCode)" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Turbina
+          path: dist\Turbina.exe
+          if-no-files-found: error
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Turbina
+      - run: sha256sum Turbina.exe > Turbina.exe.sha256
+      - name: Criar a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" Turbina.exe Turbina.exe.sha256
+          --repo "$GITHUB_REPOSITORY" --title "Turbina ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
