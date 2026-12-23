@@ -49,11 +49,19 @@ def activate_with_key(key: str, log: Log) -> bool:
     return _slmgr("/ipk", normalized, log=log) and _slmgr("/ato", log=log)
 
 
+def activate_windows(log: Log) -> bool:
+    """Ativa a licença do Windows que já está instalada, nos servidores da Microsoft."""
+    log("▶ Ativando a licença do Windows já instalada")
+    return _slmgr("/ato", log=log)
+
+
 def office_script() -> Path | None:
     for base in ("ProgramFiles", "ProgramFiles(x86)"):
-        path = Path(os.environ.get(base, "")) / "Microsoft Office" / "Office16" / "ospp.vbs"
-        if path.is_file():
-            return path
+        root = Path(os.environ.get(base, "")) / "Microsoft Office"
+        for name in ("Office16", "root", "Office15"):
+            for candidate in (root / name / "ospp.vbs", root / name / "Office16" / "ospp.vbs"):
+                if candidate.is_file():
+                    return candidate
     return None
 
 
@@ -64,3 +72,22 @@ def office_status(log: Log) -> bool:
         return False
     log("▶ Status das licenças do Office")
     return shell.run(["cscript.exe", "//nologo", str(script), "/dstatus"], log=log).ok
+
+
+def activate_office(log: Log, key: str = "") -> bool:
+    """Instala opcionalmente uma chave do usuário e ativa o Office oficialmente."""
+    script = office_script()
+    if not script:
+        log("✖ Nenhuma instalação do Office foi encontrada.")
+        return False
+    command = ["cscript.exe", "//nologo", str(script)]
+    if key:
+        normalized = normalize_key(key)
+        if not normalized:
+            log("✖ Chave do Office em formato inválido.")
+            return False
+        log(f"▶ Instalando a chave terminada em {normalized[-5:]}")
+        if not shell.run([*command, "/inpkey:" + normalized], log=log).ok:
+            return False
+    log("▶ Ativando a licença do Office já instalada")
+    return shell.run([*command, "/act"], log=log).ok

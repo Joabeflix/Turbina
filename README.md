@@ -30,7 +30,7 @@ resultado de `Get-FileHash Turbina.exe` com o `Turbina.exe.sha256` publicado na 
 | Inicialização | Liga e desliga o que abre junto com o Windows |
 | Rede e DNS | Troca de DNS, teste de velocidade e correções de conexão |
 | Ferramentas | SFC, DISM, CHKDSK, reset do Windows Update, backup de drivers e atalhos do sistema |
-| Licenças | Status da ativação e ativação com a sua própria chave |
+| Licenças | Status da ativação e ativação oficial do Windows/Office pela licença instalada ou por sua própria chave |
 | Meus scripts | Executa seus `.bat`, `.cmd`, `.ps1` e `.reg`, com pré-visualização |
 | Histórico | Desfaz o que o Turbina alterou |
 

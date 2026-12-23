@@ -35,7 +35,7 @@ def selftest() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="turbina", description="Otimizador de Windows por Joabe Alves.")
-    parser.add_argument("--sem-admin", action="store_true", help="abrir sem pedir elevação")
+    parser.add_argument("--sem-admin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if sys.platform != "win32":
@@ -47,7 +47,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.selftest:
         return selftest()
-    if not args.sem_admin and not admin.is_admin() and admin.relaunch_as_admin(["--sem-admin"]):
+    instance = admin.acquire_single_instance()
+    if instance is None:
+        admin.focus_existing_window()
         return 0
     if sys.stderr is None:  # pythonw/.exe: sem console, então os erros vão para um arquivo
         sys.stderr = open(paths.data_dir() / "erros.log", "a", encoding="utf-8", buffering=1)

@@ -1,5 +1,6 @@
 """Testes do Turbina. Só escrevem em uma chave temporária de HKCU e em pastas temporárias."""
 
+import ctypes
 import os
 import subprocess
 import sys
@@ -12,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from turbina.core import actions, advisor, cleanup, exporter, licensing, office, registry, shell, startup
+from turbina.core import actions, admin, advisor, cleanup, exporter, licensing, office, registry, shell, startup
 from turbina.core.actions import Command, Reg
 from turbina.core.engine import APPLIED, PENDING, Engine, Journal
 from turbina.core.models import LEVELS, Tweak
@@ -190,12 +191,37 @@ class RulesTests(unittest.TestCase):
                          "ABCDE-12345-FGHIJ-67890-KLMNO")
         self.assertIsNone(licensing.normalize_key("abcde-12345 & calc"))
 
+    def test_official_activation_uses_only_microsoft_scripts(self):
+        with mock.patch.object(shell, "run", return_value=shell.Result(0, "")) as run:
+            self.assertTrue(licensing.activate_windows(quiet))
+        self.assertTrue(run.call_args.args[0][0].endswith("cscript.exe"))
+        self.assertEqual(run.call_args.args[0][-1], "/ato")
+        self.assertIn("slmgr.vbs", run.call_args.args[0][2])
+
+        with mock.patch.object(licensing, "office_script", return_value=Path(r"C:\Office\ospp.vbs")), \
+                mock.patch.object(shell, "run", return_value=shell.Result(0, "")) as run:
+            self.assertTrue(licensing.activate_office(quiet))
+            self.assertTrue(licensing.activate_office(quiet, "ABCDE-12345-FGHIJ-67890-KLMNO"))
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(commands[0][-1], "/act")
+        self.assertEqual(commands[1][-1], "/inpkey:ABCDE-12345-FGHIJ-67890-KLMNO")
+        self.assertEqual(commands[2][-1], "/act")
+
     def test_cmd_wrapper_keeps_exit_code_and_quotes(self):
         result = shell.cmd('echo "a b" & exit /b 3')
         self.assertEqual((result.code, result.output), (3, '"a b"'))
 
 
 class InterfaceTests(unittest.TestCase):
+    def test_only_one_interface_can_start(self):
+        first = admin.acquire_single_instance()
+        try:
+            self.assertIsNotNone(first)
+            self.assertIsNone(admin.acquire_single_instance())
+        finally:
+            if first:
+                ctypes.windll.kernel32.CloseHandle(first)
+
     def test_every_page_builds_and_paints(self):
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.dict(os.environ, {"APPDATA": folder, "QT_QPA_PLATFORM": "offscreen"}):

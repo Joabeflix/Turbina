@@ -35,6 +35,7 @@ class LicensesPage(Page):
         windows.body.addLayout(hbox(label("Chave de fábrica (BIOS):", muted=True, wrap=False),
                                     self.oem, self.show_key, self.copy_key, None))
         windows.body.addLayout(hbox(
+            button("Ativar licença instalada", self._activate_windows, "primary", "\uE8D7"),
             button("Configurações de ativação / solucionador", _open("ms-settings:activation"), icon="\uE713"),
             None,
         ))
@@ -50,7 +51,17 @@ class LicensesPage(Page):
         office = Card("Office")
         office.body.addLayout(hbox(
             button("Ver status do Office", lambda: app.run_task("Status do Office", licensing.office_status)),
+            button("Ativar licença instalada", self._activate_office, "primary", "\uE8D7"),
             button("Resgatar chave (office.com/setup)", _open("https://office.com/setup")),
+            None,
+        ))
+        office.body.addWidget(label("Para uma compra avulsa, informe sua chave; para Microsoft 365, entre no "
+                                    "Office com a conta que possui a assinatura.", muted=True))
+        self.office_key = QLineEdit(placeholderText="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", maxLength=29)
+        self.office_key.setFixedWidth(330)
+        office.body.addLayout(hbox(
+            self.office_key,
+            button("Instalar chave e ativar", self._activate_office_key, icon="\uE8D7"),
             None,
         ))
         scroll.add(office)
@@ -102,6 +113,8 @@ class LicensesPage(Page):
         if not key:
             self.app.notify("Chave inválida", "Use o formato XXXXX-XXXXX-XXXXX-XXXXX-XXXXX.")
             return
+        if not self._require_admin():
+            return
         if not self.app.confirm("Ativar Windows", "Instalar esta chave e ativar nos servidores da Microsoft?"):
             return
         self.key.clear()
@@ -112,3 +125,56 @@ class LicensesPage(Page):
                             else "A ativação falhou. Veja o log ou use o solucionador de problemas.")
 
         self.app.run_task("Ativação do Windows", lambda log: licensing.activate_with_key(key, log), done)
+
+    def _require_admin(self) -> bool:
+        if self.app.is_admin:
+            return True
+        self.app.notify(
+            "Administrador necessário",
+            "A ativação altera licenças do Windows. Use o botão “Reabrir como admin” na barra lateral e tente de novo.")
+        return False
+
+    def _activation_finished(self, product: str, ok: bool) -> None:
+        self.app.notify(product, "Comando concluído com sucesso." if ok
+                        else "A ativação falhou. Veja o log e confira se a licença existe e está válida.")
+        if product == "Ativação do Windows":
+            self.refresh()
+
+    def _activate_windows(self) -> None:
+        if not self._require_admin():
+            return
+        if not self.app.confirm(
+                "Ativar Windows",
+                "Tentar ativar a licença já instalada nos servidores oficiais da Microsoft?"):
+            return
+        self.app.run_task(
+            "Ativação do Windows",
+            licensing.activate_windows,
+            lambda ok: self._activation_finished("Ativação do Windows", ok),
+        )
+
+    def _activate_office(self) -> None:
+        self._run_office_activation("")
+
+    def _activate_office_key(self) -> None:
+        key = licensing.normalize_key(self.office_key.text())
+        if not key:
+            self.app.notify("Chave inválida", "Use o formato XXXXX-XXXXX-XXXXX-XXXXX-XXXXX.")
+            return
+        self.office_key.clear()
+        self._run_office_activation(key)
+
+    def _run_office_activation(self, key: str) -> None:
+        if not self._require_admin():
+            self.office_key.setText(key)
+            return
+        message = ("Instalar esta chave do Office e tentar ativar nos servidores da Microsoft?"
+                   if key else
+                   "Tentar ativar a licença do Office já instalada nos servidores da Microsoft?")
+        if not self.app.confirm("Ativar Office", message):
+            return
+        self.app.run_task(
+            "Ativação do Office",
+            lambda log: licensing.activate_office(log, key),
+            lambda ok: self._activation_finished("Ativação do Office", ok),
+        )
